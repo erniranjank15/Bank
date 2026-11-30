@@ -12,6 +12,7 @@ from auth import create_access_token, ACCESS_TOKEN_EXPIRE_MINUTES
 from schemas import Token
 from models import Users
 from security import verify_password
+from rate_limiter import RateLimitMiddleware, RateLimiter
 
 from service.emailService import send_email
 
@@ -22,6 +23,9 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc"
 )
+
+# Rate Limiter Middleware - protects all endpoints against abuse and DDoS
+app.add_middleware(RateLimitMiddleware)
 
 # CORS configuration - secure for production
 origins = [
