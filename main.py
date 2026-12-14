@@ -3,6 +3,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from datetime import timedelta
 from fastapi.middleware.cors import CORSMiddleware
 import os
+import re
 
 from database import init_db
 from routers import accounts as accounts_router
@@ -76,8 +77,14 @@ async def health_check():
 
 @app.post("/login", response_model=Token)
 async def login(form_data: OAuth2PasswordRequestForm = Depends()):
-    # Find user by username
-    user = await Users.find_one(Users.username == form_data.username)
+    identifier = form_data.username.strip()
+
+    # Find user by username or email (case-insensitive email fallback)
+    user = await Users.find_one(Users.username == identifier)
+    if not user:
+        user = await Users.find_one(
+            {"email": {"$regex": f"^{re.escape(identifier)}$", "$options": "i"}}
+        )
 
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid credentials")

@@ -1,3 +1,4 @@
+import re
 import secrets
 from datetime import datetime, timedelta
 
@@ -120,20 +121,23 @@ async def reset_password(request: ResetPasswordRequest):
             detail="OTP has expired. Please request a new one.",
         )
 
-    # Find the user
+    # Find the user (exact or case-insensitive email match)
     user = await Users.find_one(Users.email == request.email)
+    if not user:
+        user = await Users.find_one(
+            {"email": {"$regex": f"^{re.escape(request.email)}$", "$options": "i"}}
+        )
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found.",
         )
 
-    # Update the password
-    user.hashed_password = get_password_hash(request.new_password)
-    await user.save()
+    # Atomically update hashed_password in MongoDB
+    new_hash = get_password_hash(request.new_password)
+    await user.set({Users.hashed_password: new_hash})
 
     # Invalidate the OTP so it cannot be reused
-    otp_record.is_used = True
-    await otp_record.save()
+    await otp_record.set({PasswordResetOTP.is_used: True})
 
     return {"message": "Password reset successfully. You can now log in with your new password."}
