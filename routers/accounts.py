@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends, status, HTTPException, BackgroundTasks
-from typing import List
+from fastapi import APIRouter, Depends, status, HTTPException, BackgroundTasks, Query
+from typing import List, Optional
 
 from repository import accounts as accounts_repo
-from schemas import ShowAccount, UpdateAccountbyUser, UpdateAccountbyAdmin, CreateAccount
+from schemas import ShowAccount, UpdateAccountbyUser, UpdateAccountbyAdmin, CreateAccount, InterestApplyRequest
 from auth import admin_only, get_current_user, user_or_admin, user_only 
 
 router = APIRouter(prefix="/accounts", tags=["Accounts"])
@@ -69,3 +69,51 @@ async def withdraw(
         )
 
     return await accounts_repo.withdraw(id, amount, background_tasks)
+
+
+# ---------------- SAVINGS INTEREST ----------------
+@router.get("/{id}/interest/preview", status_code=status.HTTP_200_OK)
+async def preview_interest(
+    id: int,
+    months: int = Query(default=1, ge=1, le=120),
+    annual_rate: Optional[float] = Query(default=None, gt=0, le=50),
+    current_user=Depends(user_or_admin),
+):
+    """Preview accrued interest for a savings account."""
+    return await accounts_repo.preview_savings_interest(
+        id=id,
+        months=months,
+        annual_rate=annual_rate,
+        current_user=current_user,
+    )
+
+
+@router.post("/{id}/interest/apply", status_code=status.HTTP_200_OK)
+async def apply_interest(
+    id: int,
+    background_tasks: BackgroundTasks,
+    request: InterestApplyRequest = InterestApplyRequest(),
+    current_user=Depends(user_or_admin),
+):
+    """Credit interest to a savings account."""
+    return await accounts_repo.apply_savings_interest(
+        id=id,
+        months=request.months,
+        annual_rate=request.annual_rate,
+        background_tasks=background_tasks,
+        current_user=current_user,
+    )
+
+
+@router.post("/interest/apply-all", status_code=status.HTTP_200_OK)
+async def apply_interest_all_savings(
+    background_tasks: BackgroundTasks,
+    request: InterestApplyRequest = InterestApplyRequest(),
+    current_user=Depends(admin_only),
+):
+    """Admin: credit interest to all savings accounts."""
+    return await accounts_repo.apply_savings_interest_all(
+        months=request.months,
+        annual_rate=request.annual_rate,
+        background_tasks=background_tasks,
+    )

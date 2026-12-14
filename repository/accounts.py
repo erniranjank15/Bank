@@ -4,7 +4,10 @@ from schemas import CreateAccount, UpdateAccountbyUser as UpdateAccount, UpdateA
 from pymongo.errors import DuplicateKeyError
 from fastapi import BackgroundTasks
 from service.emailService import send_email
-from service.emailTemplates import render_transaction_email
+from service.emailTemplates import render_transaction_email, render_interest_email
+from repository.transactions import record_transaction
+
+DEFAULT_SAVINGS_INTEREST_RATE = 4.0  # 4.0% p.a.
 
 async def get_all():
     """Get all accounts"""
@@ -137,6 +140,17 @@ async def deposit(id: int, amount: float, background_tasks: BackgroundTasks):
     # Save account
     await account.save()
 
+    # Record transaction in ledger
+    await record_transaction(
+        acc_no=account.acc_no,
+        user_id=account.user_id,
+        transaction_type="deposit",
+        amount=amount,
+        balance_before=previous_balance,
+        balance_after=new_balance,
+        description=f"Deposit to Account #{account.acc_no}",
+    )
+
     # ---------------- EMAIL TEMPLATE ----------------
     email_body = render_transaction_email(
         transaction_type="Deposit",
@@ -213,6 +227,17 @@ async def withdraw(id: int, amount: float, background_tasks: BackgroundTasks):
     # Save account
     await account.save()
 
+    # Record transaction in ledger
+    await record_transaction(
+        acc_no=account.acc_no,
+        user_id=account.user_id,
+        transaction_type="withdrawal",
+        amount=amount,
+        balance_before=previous_balance,
+        balance_after=new_balance,
+        description=f"Withdrawal from Account #{account.acc_no}",
+    )
+
     # ---------------- EMAIL TEMPLATE ----------------
     email_body = render_transaction_email(
         transaction_type="Withdrawal",
@@ -242,4 +267,181 @@ async def withdraw(id: int, amount: float, background_tasks: BackgroundTasks):
             "available_balance": new_balance,
             "email_sent_to": user.email
         }
+    }
+
+
+def _is_savings_account(acc_type: str) -> bool:
+    return acc_type.strip().lower() in {"saving", "savings"}
+
+
+def _compute_savings_interest(balance: float, annual_rate: float, months: int) -> float:
+    """Computes simple monthly-compounded or pro-rata savings interest."""
+    if balance <= 0:
+        return 0.0
+    return round(balance * (annual_rate / 100.0) * (months / 12.0), 2)
+
+
+async def preview_savings_interest(
+    id: int,
+    months: int = 1,
+    annual_rate: float | None = None,
+    current_user: dict | None = None,
+):
+    """Preview interest earned for a savings account without modifying balance."""
+    account = await Accounts.find_one(Accounts.acc_no == id)
+    if not account:
+        raise HTTPException(status_code=404, detail=f"Account with id {id} not found")
+
+    if current_user and current_user["role"] != "admin" and account.user_id != current_user["user_id"]:
+        raise HTTPException(status_code=403, detail="Access denied for this account")
+
+    if not _is_savings_account(account.acc_type):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Interest is only applicable to Savings accounts (current type: '{account.acc_type}')",
+        )
+
+    rate = annual_rate if annual_rate is not None else DEFAULT_SAVINGS_INTEREST_RATE
+    interest_amount = _compute_savings_interest(account.balance, rate, months)
+
+    return {
+        "account_no": account.acc_no,
+        "account_type": account.acc_type,
+        "current_balance": account.balance,
+        "annual_interest_rate": rate,
+        "months": months,
+        "estimated_interest": interest_amount,
+        "projected_balance": round(account.balance + interest_amount, 2),
+    }
+
+
+async def apply_savings_interest(
+    id: int,
+    months: int,
+    annual_rate: float | None,
+    background_tasks: BackgroundTasks,
+    current_user: dict,
+):
+    """Credit calculated interest to a single savings account."""
+    account = await Accounts.find_one(Accounts.acc_no == id)
+    if not account:
+        raise HTTPException(status_code=404, detail=f"Account with id {id} not found")
+
+    if current_user["role"] != "admin" and account.user_id != current_user["user_id"]:
+        raise HTTPException(status_code=403, detail="Access denied for this account")
+
+    if not _is_savings_account(account.acc_type):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Interest is only applicable to Savings accounts (current type: '{account.acc_type}')",
+        )
+
+    rate = annual_rate if annual_rate is not None else DEFAULT_SAVINGS_INTEREST_RATE
+    interest_amount = _compute_savings_interest(account.balance, rate, months)
+    if interest_amount <= 0:
+        raise HTTPException(status_code=400, detail="Account balance is too low to accrue interest")
+
+    previous_balance = account.balance
+    account.balance = round(account.balance + interest_amount, 2)
+    await account.save()
+
+    await record_transaction(
+        acc_no=account.acc_no,
+        user_id=account.user_id,
+        transaction_type="interest_credit",
+        amount=interest_amount,
+        balance_before=previous_balance,
+        balance_after=account.balance,
+        description=f"Savings interest credited ({rate:.2f}% p.a. for {months} month(s))",
+    )
+
+    user = await Users.find_one(Users.user_id == account.user_id)
+    if user:
+        background_tasks.add_task(
+            send_email,
+            user.email,
+            "Savings Interest Credited",
+            render_interest_email(
+                holder_name=account.acc_holder_name,
+                account_no=account.acc_no,
+                annual_rate=rate,
+                months=months,
+                interest_amount=interest_amount,
+                new_balance=account.balance,
+            ),
+        )
+
+    return {
+        "success": True,
+        "message": f"Interest of ₹{interest_amount:,.2f} credited to account #{account.acc_no}",
+        "data": {
+            "account_no": account.acc_no,
+            "annual_interest_rate": rate,
+            "months": months,
+            "interest_credited": interest_amount,
+            "previous_balance": previous_balance,
+            "available_balance": account.balance,
+        },
+    }
+
+
+async def apply_savings_interest_all(
+    months: int,
+    annual_rate: float | None,
+    background_tasks: BackgroundTasks,
+):
+    """Admin: credit interest to all savings accounts in the bank."""
+    rate = annual_rate if annual_rate is not None else DEFAULT_SAVINGS_INTEREST_RATE
+    all_accounts = await Accounts.find_all().to_list()
+    credited = []
+
+    for account in all_accounts:
+        if not _is_savings_account(account.acc_type):
+            continue
+        interest_amount = _compute_savings_interest(account.balance, rate, months)
+        if interest_amount <= 0:
+            continue
+
+        previous_balance = account.balance
+        account.balance = round(account.balance + interest_amount, 2)
+        await account.save()
+
+        await record_transaction(
+            acc_no=account.acc_no,
+            user_id=account.user_id,
+            transaction_type="interest_credit",
+            amount=interest_amount,
+            balance_before=previous_balance,
+            balance_after=account.balance,
+            description=f"Savings interest credited ({rate:.2f}% p.a. for {months} month(s))",
+        )
+
+        user = await Users.find_one(Users.user_id == account.user_id)
+        if user:
+            background_tasks.add_task(
+                send_email,
+                user.email,
+                "Savings Interest Credited",
+                render_interest_email(
+                    holder_name=account.acc_holder_name,
+                    account_no=account.acc_no,
+                    annual_rate=rate,
+                    months=months,
+                    interest_amount=interest_amount,
+                    new_balance=account.balance,
+                ),
+            )
+
+        credited.append({
+            "account_no": account.acc_no,
+            "interest_credited": interest_amount,
+            "new_balance": account.balance,
+        })
+
+    return {
+        "success": True,
+        "message": f"Interest credited to {len(credited)} savings account(s)",
+        "annual_interest_rate": rate,
+        "months": months,
+        "accounts_credited": credited,
     }

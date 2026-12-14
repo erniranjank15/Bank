@@ -300,3 +300,160 @@ def render_test_email() -> str:
         title="Email Delivery Test Successful",
         body_html=body_html,
     )
+
+
+def render_interest_email(
+    *,
+    holder_name: str,
+    account_no: int,
+    annual_rate: float,
+    months: int,
+    interest_amount: float,
+    new_balance: float,
+) -> str:
+    """Renders a Savings Account interest credit notification email."""
+    safe_name = escape(holder_name)
+    timestamp = _format_ist_timestamp()
+
+    body_html = f"""
+      <p style="margin: 0 0 16px 0; font-size: 15px; color: #334155; line-height: 1.6;">
+        Dear <strong style="color: #0f172a;">{safe_name}</strong>,
+      </p>
+      <p style="margin: 0 0 22px 0; font-size: 14px; color: #475569; line-height: 1.6;">
+        Interest for <strong>{months} month(s)</strong> at <strong>{annual_rate:.2f}% p.a.</strong> has been credited to your Savings Account.
+      </p>
+
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; margin-bottom: 22px;">
+        <tr>
+          <td style="padding: 20px; text-align: center;">
+            <div style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; color: #64748b; margin-bottom: 6px;">
+              Interest Credited
+            </div>
+            <div style="font-size: 28px; font-weight: 800; color: #16a34a; word-break: break-word; line-height: 1.2;">
+              +&#8377;{interest_amount:,.2f}
+            </div>
+          </td>
+        </tr>
+      </table>
+
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+        <tr>
+          <td style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Account Number</td>
+          <td align="right" style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a;">#{account_no} (Savings)</td>
+        </tr>
+        <tr>
+          <td style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Interest Rate</td>
+          <td align="right" style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a;">{annual_rate:.2f}% p.a.</td>
+        </tr>
+        <tr>
+          <td style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Credited On</td>
+          <td align="right" style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 500; color: #334155;">{timestamp}</td>
+        </tr>
+        <tr>
+          <td style="padding: 14px 18px; font-size: 14px; font-weight: 600; color: #0f172a; background-color: #f1f5f9;">Available Balance</td>
+          <td align="right" style="padding: 14px 18px; font-size: 15px; font-weight: 700; color: #0f172a; background-color: #f1f5f9;">&#8377;{new_balance:,.2f}</td>
+        </tr>
+      </table>
+    """
+
+    return _base_email_layout(
+        subtitle="Savings Interest",
+        badge_text="&#10003; Interest Credited",
+        badge_bg="#dcfce7",
+        badge_color="#15803d",
+        title="Savings Interest Added",
+        body_html=body_html,
+    )
+
+
+def render_loan_email(
+    *,
+    event_type: str,
+    holder_name: str,
+    loan_id: int,
+    loan_type: str,
+    amount: float,
+    remaining_balance: float,
+    emi_amount: float,
+    annual_rate: float,
+) -> str:
+    """Renders a Loan Disbursement or Loan Repayment confirmation email."""
+    safe_name = escape(holder_name)
+    safe_loan_type = escape(loan_type.capitalize())
+    timestamp = _format_ist_timestamp()
+    is_disbursement = event_type == "disbursement"
+
+    if is_disbursement:
+        subtitle = "Loan Disbursed"
+        badge_text = "&#10003; Loan Approved & Disbursed"
+        badge_bg = "#dcfce7"
+        badge_color = "#15803d"
+        title = "Your Loan Has Been Disbursed"
+        hero_label = "Disbursed Principal"
+        hero_color = "#16a34a"
+        hero_bg = "#f0fdf4"
+        hero_border = "#bbf7d0"
+        amount_prefix = "+"
+        intro = "Congratulations! Your loan application has been approved and the amount has been credited to your linked bank account."
+    else:
+        subtitle = "Loan Repayment"
+        badge_text = "&#10003; Repayment Received"
+        badge_bg = "#e0f2fe"
+        badge_color = "#0369a1"
+        title = "Loan Repayment Confirmation"
+        hero_label = "Amount Paid"
+        hero_color = "#0369a1"
+        hero_bg = "#f0f9ff"
+        hero_border = "#bae6fd"
+        amount_prefix = ""
+        intro = "Thank you! Your loan repayment has been processed successfully."
+
+    body_html = f"""
+      <p style="margin: 0 0 16px 0; font-size: 15px; color: #334155; line-height: 1.6;">
+        Dear <strong style="color: #0f172a;">{safe_name}</strong>,
+      </p>
+      <p style="margin: 0 0 22px 0; font-size: 14px; color: #475569; line-height: 1.6;">
+        {intro}
+      </p>
+
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: {hero_bg}; border: 1px solid {hero_border}; border-radius: 12px; margin-bottom: 22px;">
+        <tr>
+          <td style="padding: 20px; text-align: center;">
+            <div style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; color: #64748b; margin-bottom: 6px;">
+              {hero_label}
+            </div>
+            <div style="font-size: 28px; font-weight: 800; color: {hero_color}; word-break: break-word; line-height: 1.2;">
+              {amount_prefix}&#8377;{amount:,.2f}
+            </div>
+          </td>
+        </tr>
+      </table>
+
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+        <tr>
+          <td style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Loan ID &amp; Type</td>
+          <td align="right" style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a;">#{loan_id} ({safe_loan_type})</td>
+        </tr>
+        <tr>
+          <td style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Interest Rate / EMI</td>
+          <td align="right" style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a;">{annual_rate:.2f}% p.a. / &#8377;{emi_amount:,.2f}</td>
+        </tr>
+        <tr>
+          <td style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Processed On</td>
+          <td align="right" style="padding: 13px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 500; color: #334155;">{timestamp}</td>
+        </tr>
+        <tr>
+          <td style="padding: 14px 18px; font-size: 14px; font-weight: 600; color: #0f172a; background-color: #f1f5f9;">Remaining Loan Balance</td>
+          <td align="right" style="padding: 14px 18px; font-size: 15px; font-weight: 700; color: #0f172a; background-color: #f1f5f9;">&#8377;{remaining_balance:,.2f}</td>
+        </tr>
+      </table>
+    """
+
+    return _base_email_layout(
+        subtitle=subtitle,
+        badge_text=badge_text,
+        badge_bg=badge_bg,
+        badge_color=badge_color,
+        title=title,
+        body_html=body_html,
+    )

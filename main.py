@@ -8,6 +8,8 @@ from database import init_db
 from routers import accounts as accounts_router
 from routers import users as users_router
 from routers import forgotpassword as forgotpassword_router
+from routers import transactions as transactions_router
+from routers import loans as loans_router
 from auth import create_access_token, ACCESS_TOKEN_EXPIRE_MINUTES
 from schemas import Token
 from models import Users
@@ -56,6 +58,8 @@ async def startup():
 app.include_router(accounts_router.router)
 app.include_router(users_router.router)
 app.include_router(forgotpassword_router.router)
+app.include_router(transactions_router.router)
+app.include_router(loans_router.router)
 
 @app.get("/")
 async def read_root():

@@ -12,11 +12,11 @@ client = AsyncIOMotorClient(MONGODB_URL)
 database = client[DATABASE_NAME]
 
 async def init_db():
-    from models import Users, Accounts, PasswordResetOTP
+    from models import Users, Accounts, PasswordResetOTP, Transactions, Loans
 
     await init_beanie(
         database=database,  # ✅ no ()
-        document_models=[Users, Accounts, PasswordResetOTP]
+        document_models=[Users, Accounts, PasswordResetOTP, Transactions, Loans]
     )
 
 def get_database():
