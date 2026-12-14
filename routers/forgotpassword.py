@@ -7,6 +7,7 @@ from models import Users, PasswordResetOTP
 from schemas import ForgotPasswordRequest, VerifyOTPRequest, ResetPasswordRequest
 from security import get_password_hash
 from service.emailService import send_email
+from service.emailTemplates import render_otp_email
 
 router = APIRouter(prefix="/forgot-password", tags=["Forgot Password"])
 
@@ -37,39 +38,12 @@ async def request_otp(request: ForgotPasswordRequest):
         )
         await otp_record.insert()
 
-        # Build a nice HTML email
-        email_body = f"""
-        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: auto;
-                    border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
-            <div style="background: #1a3c5e; padding: 24px; text-align: center;">
-                <h2 style="color: #ffffff; margin: 0;">NK Bank</h2>
-                <p style="color: #90caf9; margin: 4px 0 0;">Password Reset Request</p>
-            </div>
-            <div style="padding: 32px;">
-                <p style="font-size: 15px; color: #333;">Hello <strong>{user.username}</strong>,</p>
-                <p style="font-size: 15px; color: #333;">
-                    We received a request to reset your password.
-                    Use the OTP below to proceed. It is valid for
-                    <strong>{OTP_EXPIRY_MINUTES} minutes</strong>.
-                </p>
-                <div style="text-align: center; margin: 32px 0;">
-                    <span style="display: inline-block; font-size: 36px; font-weight: bold;
-                                 letter-spacing: 10px; color: #1a3c5e; background: #e8f0fe;
-                                 padding: 16px 32px; border-radius: 8px;">
-                        {otp_code}
-                    </span>
-                </div>
-                <p style="font-size: 13px; color: #888;">
-                    If you did not request a password reset, you can safely ignore this email.
-                    Your account remains secure.
-                </p>
-            </div>
-            <div style="background: #f5f5f5; padding: 16px; text-align: center;
-                        font-size: 12px; color: #aaa;">
-                &copy; 2025 NK Bank. All rights reserved.
-            </div>
-        </div>
-        """
+        # Build HTML email using shared NK Bank template
+        email_body = render_otp_email(
+            username=user.username,
+            otp_code=otp_code,
+            expiry_minutes=OTP_EXPIRY_MINUTES,
+        )
 
         await send_email(
             recipient=request.email,

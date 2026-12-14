@@ -4,6 +4,7 @@ from schemas import CreateAccount, UpdateAccountbyUser as UpdateAccount, UpdateA
 from pymongo.errors import DuplicateKeyError
 from fastapi import BackgroundTasks
 from service.emailService import send_email
+from service.emailTemplates import render_transaction_email
 
 async def get_all():
     """Get all accounts"""
@@ -137,46 +138,14 @@ async def deposit(id: int, amount: float, background_tasks: BackgroundTasks):
     await account.save()
 
     # ---------------- EMAIL TEMPLATE ----------------
-    email_body = f"""
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto;">
-
-        <h2 style="color: #16a34a;">Deposit Successful</h2>
-
-        <p>Dear <b>{account.acc_holder_name}</b>,</p>
-        
-        <p>Your Account No. <b>{account.acc_no}</b> with Account Type <b>{account.acc_type}</b> </p>
-
-        <p>Your account has been credited successfully.</p>
-
-        <table style="width: 100%; border-collapse: collapse; margin-top: 16px;">
-
-            <tr>
-                <td style="padding: 10px; border: 1px solid #e5e7eb;"><b>Transaction Type</b></td>
-                <td style="padding: 10px; border: 1px solid #e5e7eb;">Deposit</td>
-            </tr>
-
-            <tr>
-                <td style="padding: 10px; border: 1px solid #e5e7eb;"><b>Deposited Amount</b></td>
-                <td style="padding: 10px; border: 1px solid #e5e7eb; color: #16a34a; font-weight: bold;">
-                    ₹{amount:,.2f}
-                </td>
-            </tr>
-
-            <tr>
-                <td style="padding: 10px; border: 1px solid #e5e7eb;"><b>Available Balance</b></td>
-                <td style="padding: 10px; border: 1px solid #e5e7eb; font-weight: bold;">
-                    ₹{new_balance:,.2f}
-                </td>
-            </tr>
-
-        </table>
-
-        <p style="margin-top: 20px;">
-            Thank you for banking with <b>NK Bank</b>.
-        </p>
-
-    </div>
-    """
+    email_body = render_transaction_email(
+        transaction_type="Deposit",
+        holder_name=account.acc_holder_name,
+        account_no=account.acc_no,
+        account_type=account.acc_type,
+        amount=amount,
+        new_balance=new_balance,
+    )
     print("Recipient Email:", user.email)
     # Send email using USER email
     background_tasks.add_task(
@@ -245,47 +214,14 @@ async def withdraw(id: int, amount: float, background_tasks: BackgroundTasks):
     await account.save()
 
     # ---------------- EMAIL TEMPLATE ----------------
-    email_body = f"""
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto;">
-
-        <h2 style="color: #dc2626;">Withdrawal Alert</h2>
-
-        <p>Dear <b>{account.acc_holder_name}</b>,</p>
-        
-        <p>Your Account No. <b>{account.acc_no}</b> with Account Type <b>{account.acc_type}</b> </p>
-        
-        <p>A debit transaction has been processed from your account.</p>
-
-        <table style="width: 100%; border-collapse: collapse; margin-top: 16px;">
-
-            <tr>
-                <td style="padding: 10px; border: 1px solid #e5e7eb;"><b>Transaction Type</b></td>
-                <td style="padding: 10px; border: 1px solid #e5e7eb;">Withdrawal</td>
-            </tr>
-
-            <tr>
-                <td style="padding: 10px; border: 1px solid #e5e7eb;"><b>Withdrawn Amount</b></td>
-                <td style="padding: 10px; border: 1px solid #e5e7eb; color: #dc2626; font-weight: bold;">
-                    ₹{amount:,.2f}
-                </td>
-            </tr>
-
-            <tr>
-                <td style="padding: 10px; border: 1px solid #e5e7eb;"><b>Available Balance</b></td>
-                <td style="padding: 10px; border: 1px solid #e5e7eb; font-weight: bold;">
-                    ₹{new_balance:,.2f}
-                </td>
-            </tr>
-
-        </table>
-
-        <p style="margin-top: 20px;">
-            If you did not authorize this transaction, please contact customer support immediately.
-              Thank you for banking with <b>NK Bank</b>.
-        </p>
-
-    </div>
-    """
+    email_body = render_transaction_email(
+        transaction_type="Withdrawal",
+        holder_name=account.acc_holder_name,
+        account_no=account.acc_no,
+        account_type=account.acc_type,
+        amount=amount,
+        new_balance=new_balance,
+    )
 
     # Send email
     background_tasks.add_task(

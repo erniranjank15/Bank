@@ -15,6 +15,7 @@ from security import verify_password
 from rate_limiter import RateLimitMiddleware, RateLimiter
 
 from service.emailService import send_email
+from service.emailTemplates import render_test_email
 
 app = FastAPI(
     title="Bank Management System API",
@@ -97,7 +98,7 @@ async def test_email():
     await send_email(
         recipient="yourgmail@gmail.com",
         subject="Bank System Test",
-        body="<h2>Email is working!</h2><p>This is a test notification.</p>"
+        body=render_test_email(),
     )
     return {"message": "Test email sent"}
 
