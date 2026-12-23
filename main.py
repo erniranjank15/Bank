@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from datetime import timedelta
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,7 +11,13 @@ from routers import users as users_router
 from routers import forgotpassword as forgotpassword_router
 from routers import transactions as transactions_router
 from routers import loans as loans_router
-from auth import create_access_token, ACCESS_TOKEN_EXPIRE_MINUTES
+from auth import (
+    create_access_token,
+    set_auth_cookie,
+    clear_auth_cookie,
+    get_current_user,
+    ACCESS_TOKEN_EXPIRE_MINUTES,
+)
 from schemas import Token
 from models import Users
 from security import verify_password
@@ -76,11 +82,15 @@ async def health_check():
     return {"status": "healthy", "database": "connected"}
 
 @app.post("/login", response_model=Token)
-async def login(form_data: OAuth2PasswordRequestForm = Depends()):
+async def login(
+    request: Request,
+    response: Response,
+    form_data: OAuth2PasswordRequestForm = Depends(),
+):
     identifier = form_data.username.strip()
 
     # Find user by username or email (case-insensitive email fallback)
-    user = await Users.find_one(Users.username == identifier)
+    user = await Users.find_one({"username": identifier})
     if not user:
         user = await Users.find_one(
             {"email": {"$regex": f"^{re.escape(identifier)}$", "$options": "i"}}
@@ -98,10 +108,26 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends()):
         expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     )
 
+    # Store JWT in HttpOnly cookie instead of relying on localStorage
+    set_auth_cookie(response, request, access_token)
+
     return {
         "access_token": access_token,
         "token_type": "bearer"
     }
+
+
+@app.post("/logout")
+async def logout(request: Request, response: Response):
+    """Clear the HttpOnly auth cookie."""
+    clear_auth_cookie(response, request)
+    return {"message": "Logged out successfully"}
+
+
+@app.get("/auth/me")
+async def auth_me(current_user=Depends(get_current_user)):
+    """Verify current cookie/token session and return authenticated user info."""
+    return current_user
     
     
 @app.get("/test-email")
